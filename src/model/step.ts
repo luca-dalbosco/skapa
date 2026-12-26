@@ -59,8 +59,14 @@ function trimByPlane(
 
 // The recipe's operations, done by replicad
 const engine: recipe.Engine<Shape3D> = {
-  roundedBlock: (width, depth, height, radius) =>
-    extrude(drawRoundedRectangle(width, depth, radius), height),
+  roundedBlock: (width, depth, height, radius, chamfer) => {
+    const block = extrude(drawRoundedRectangle(width, depth, radius), height);
+    if (!(chamfer > 0)) return block;
+
+    const res = block.chamfer(chamfer, (edges) => edges.inPlane("XY", 0));
+    block.delete();
+    return res;
+  },
   prism: ([first, ...rest], height) => {
     const pen = draw(first);
     rest.forEach((point) => pen.lineTo(point));
@@ -88,8 +94,18 @@ export function box(
   radius: number,
   wall: number,
   bottom: number,
+  chamfer: number,
 ): Shape3D {
-  return recipe.box(engine, height, width, depth, radius, wall, bottom);
+  return recipe.box(
+    engine,
+    height,
+    width,
+    depth,
+    radius,
+    wall,
+    bottom,
+    chamfer,
+  );
 }
 
 // Triangles of the solid, with the vertices shared between faces merged so

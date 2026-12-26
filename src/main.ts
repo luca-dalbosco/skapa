@@ -11,7 +11,7 @@ import { Animate, immediate } from "./animate";
 
 import { Dyn } from "twrl";
 
-import { rangeControl, stepper } from "./controls";
+import { checkbox, rangeControl, stepper } from "./controls";
 
 /// CONSTANTS
 
@@ -25,6 +25,7 @@ const DIMENSIONS = [
   "radius",
   "wall",
   "bottom",
+  "chamfer",
 ] as const;
 
 // constants, all in outer dimensions (when applicable)
@@ -56,6 +57,9 @@ const MAX_DEPTH = 204; /* somewhat arbitrary */
 
 const levels = new Dyn(START_LEVELS); /* number of clip levels */
 
+const bottomChamfer = new Dyn(true); /* whether the box is chamfered */
+const wall = new Dyn(START_WALL);
+
 const modelDimensions = {
   height: levels.map(
     (x) => x * CLIP_HEIGHT + (x - 1) * (CLIP_GAP_Z - CLIP_HEIGHT),
@@ -63,8 +67,12 @@ const modelDimensions = {
   width: new Dyn(START_WIDTH),
   depth: new Dyn(START_DEPTH),
   radius: new Dyn(START_RADIUS),
-  wall: new Dyn(START_WALL),
+  wall,
   bottom: new Dyn(START_BOTTOM),
+  /* size of the bottom chamfer, 0 for none */
+  chamfer: Dyn.sequence([bottomChamfer, wall] as const).map(([on, wall]) =>
+    on ? wall / 2 : 0,
+  ),
 };
 
 const innerWidth = Dyn.sequence([
@@ -161,8 +169,9 @@ async function reloadModel(
   radius: number,
   wall: number,
   bottom: number,
+  chamfer: number,
 ) {
-  const model = await box(height, width, depth, radius, wall, bottom);
+  const model = await box(height, width, depth, radius, wall, bottom, chamfer);
   showGeometry(mesh2geometry(model));
 }
 
@@ -174,11 +183,13 @@ Dyn.sequence([
   modelDimensions.radius,
   modelDimensions.wall,
   modelDimensions.bottom,
-] as const).addListener(([h, w, d, r, wa, bo]) => {
+  modelDimensions.chamfer,
+] as const).addListener(([h, w, d, r, wa, bo, ch]) => {
   exactGeometry = undefined;
   disableLink(tmfLink);
   disableLink(stepLink);
-  modelLoader.load([h, w, d, r, wa, bo], `skapa-${w}-${d}-${h}`);
+  const suffix = ch > 0 ? "-c" : "";
+  modelLoader.load([h, w, d, r, wa, bo, ch], `skapa-${w}-${d}-${h}${suffix}`);
 });
 
 /// RENDER
@@ -244,6 +255,7 @@ const animations = {
   radius: new Animate(START_RADIUS),
   wall: new Animate(START_WALL),
   bottom: new Animate(START_BOTTOM),
+  chamfer: new Animate(modelDimensions.chamfer.latest),
 };
 
 DIMENSIONS.forEach((dim) =>
@@ -280,6 +292,9 @@ const depthControl = rangeControl("depth", {
   sliderMax: "100",
 });
 controls.append(depthControl.wrapper);
+
+const chamferControl = checkbox("chamfer", { label: "Bottom chamfer" });
+controls.append(chamferControl.wrapper);
 
 // The dimension inputs
 const inputs = {
@@ -353,6 +368,14 @@ inputs.levelsMinus.addEventListener("click", () => {
     if (!Number.isNaN(outer))
       modelDimensions.depth.send(Math.max(outer, MIN_DEPTH));
   });
+});
+
+// chamfer
+bottomChamfer.addListener((on) => {
+  chamferControl.input.checked = on;
+});
+chamferControl.input.addEventListener("change", () => {
+  bottomChamfer.send(chamferControl.input.checked);
 });
 
 // Add select-all on input click
@@ -563,6 +586,7 @@ function loop(nowMillis: DOMHighResTimeStamp) {
       animations["radius"].current,
       animations["wall"].current,
       animations["bottom"].current,
+      animations["chamfer"].current,
     ).then(() => {
       reloadsRunning--;
       modelLoadStarted = undefined;
