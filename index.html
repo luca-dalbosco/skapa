@@ -44,7 +44,14 @@
         </div>
         <div id="panel">
           <div id="controls" role="group" aria-label="Box dimensions"></div>
-          <a id="download">Download 3MF</a>
+          <div id="downloads">
+            <a id="download-3mf" class="download" aria-disabled="true"
+              >Download 3MF</a
+            >
+            <a id="download-step" class="download" aria-disabled="true"
+              >Download STEP</a
+            >
+          </div>
         </div>
       </section>
       <section id="about">
@@ -69,9 +76,17 @@
             <a
               target="_blank"
               rel="noopener noreferrer"
+              href="https://replicad.xyz"
+              >replicad</a
+            >
+            (OpenCascade), with
+            <a
+              target="_blank"
+              rel="noopener noreferrer"
               href="https://github.com/elalish/manifold"
               >manifold</a
-            >. Rendering is implemented with a custom
+            >
+            used for the preview. Rendering is implemented with a custom
             <a
               target="_blank"
               rel="noopener noreferrer"

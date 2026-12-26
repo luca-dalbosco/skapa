@@ -4,8 +4,8 @@ import * as THREE from "three";
 import { Renderer } from "./rendering/renderer";
 
 import { CLIP_HEIGHT, box } from "./model/manifold";
-import { mesh2geometry } from "./model/export";
-import { TMFLoader } from "./model/load";
+import { ModelLoader } from "./model/load";
+import type { Manifold } from "manifold-3d";
 import { Animate, immediate } from "./animate";
 
 import { Dyn } from "twrl";
@@ -100,7 +100,55 @@ const partPositioning = new Dyn<PartPosition>({ tag: "static", position: 0 });
 
 /// MODEL
 
-const tmfLoader = new TMFLoader();
+// Builds the exact model, for the downloads and the settled view
+const modelLoader = new ModelLoader();
+
+// The exact model, waiting to replace the preview on screen
+let exactGeometry: THREE.BufferGeometry | undefined;
+
+const tmfLink = document.querySelector("#download-3mf") as HTMLAnchorElement;
+const stepLink = document.querySelector("#download-step") as HTMLAnchorElement;
+
+// Links stay unusable until their file matches the current dimensions
+function disableLink(link: HTMLAnchorElement) {
+  if (link.href) URL.revokeObjectURL(link.href);
+  link.removeAttribute("href");
+  link.setAttribute("aria-disabled", "true");
+}
+
+function enableLink(link: HTMLAnchorElement, blob: Blob, filename: string) {
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.removeAttribute("aria-disabled");
+}
+
+function mesh2geometry(manifold: Manifold): THREE.BufferGeometry {
+  const mesh = manifold.getMesh();
+  const verts: Float32Array = new Float32Array(3 * mesh.triVerts.length);
+
+  // List the indices, and for each copy the original vertex.
+  // This allows use to use computeVertexNormals in three.js.
+  mesh.triVerts.forEach((ix, i) => {
+    verts[3 * i + 0] = mesh.vertProperties[3 * ix + 0];
+    verts[3 * i + 1] = mesh.vertProperties[3 * ix + 1];
+    verts[3 * i + 2] = mesh.vertProperties[3 * ix + 2];
+  });
+
+  return positions2geometry(verts);
+}
+
+function positions2geometry(positions: Float32Array): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  return geometry;
+}
+
+function showGeometry(geometry: THREE.BufferGeometry) {
+  geometry.computeVertexNormals(); // Make sure the geometry has normals
+  mesh.geometry.dispose();
+  mesh.geometry = geometry;
+  mesh.clear(); // Remove all children
+}
 
 // Reloads the model seen on page
 async function reloadModel(
@@ -112,10 +160,7 @@ async function reloadModel(
   bottom: number,
 ) {
   const model = await box(height, width, depth, radius, wall, bottom);
-  const geometry = mesh2geometry(model);
-  geometry.computeVertexNormals(); // Make sure the geometry has normals
-  mesh.geometry = geometry;
-  mesh.clear(); // Remove all children
+  showGeometry(mesh2geometry(model));
 }
 
 // when target dimensions are changed, update the model to download
@@ -127,8 +172,10 @@ Dyn.sequence([
   modelDimensions.wall,
   modelDimensions.bottom,
 ] as const).addListener(([h, w, d, r, wa, bo]) => {
-  const filename = `skapa-${w}-${d}-${h}.3mf`;
-  tmfLoader.load(box(h, w, d, r, wa, bo), filename);
+  exactGeometry = undefined;
+  disableLink(tmfLink);
+  disableLink(stepLink);
+  modelLoader.load([h, w, d, r, wa, bo], `skapa-${w}-${d}-${h}`);
 });
 
 /// RENDER
@@ -203,9 +250,6 @@ DIMENSIONS.forEach((dim) =>
 );
 
 /// DOM
-
-// Download button
-const link = document.querySelector("a")!;
 
 const controls = document.querySelector("#controls") as HTMLDivElement;
 
@@ -467,15 +511,19 @@ const forgetMouse = () => {
 // to undefined when the model has finished loading
 let modelLoadStarted: undefined | DOMHighResTimeStamp;
 
+// How many preview reloads have not finished yet
+let reloadsRunning = 0;
+
 function loop(nowMillis: DOMHighResTimeStamp) {
   requestAnimationFrame(loop);
 
-  // Reload 3mf if necessary
-  const newTmf = tmfLoader.take();
-  if (newTmf !== undefined) {
-    // Update the download link
-    link.href = URL.createObjectURL(newTmf.blob);
-    link.download = newTmf.filename;
+  // Pick up the exact model if it is ready
+  const newModel = modelLoader.take();
+  if (newModel !== undefined) {
+    const { stepBlob, tmfBlob, positions, filename } = newModel;
+    enableLink(tmfLink, tmfBlob, `${filename}.3mf`);
+    enableLink(stepLink, stepBlob, `${filename}.step`);
+    exactGeometry = positions2geometry(positions);
   }
 
   // Handle rotation animation
@@ -504,6 +552,7 @@ function loop(nowMillis: DOMHighResTimeStamp) {
   if (reloadModelNow) {
     modelLoadStarted = nowMillis;
     reloadModelNeeded = false;
+    reloadsRunning++;
     reloadModel(
       animations["height"].current,
       animations["width"].current,
@@ -512,9 +561,24 @@ function loop(nowMillis: DOMHighResTimeStamp) {
       animations["wall"].current,
       animations["bottom"].current,
     ).then(() => {
+      reloadsRunning--;
       modelLoadStarted = undefined;
       centerCameraNeeded = true;
     });
+  }
+
+  // Swap in the exact model once the preview has come to rest on the same
+  // dimensions
+  if (
+    exactGeometry !== undefined &&
+    !reloadModelNeeded &&
+    reloadsRunning === 0 &&
+    DIMENSIONS.every(
+      (dim) => animations[dim].current === modelDimensions[dim].latest,
+    )
+  ) {
+    showGeometry(exactGeometry);
+    exactGeometry = undefined;
   }
 
   const canvasResized = renderer.resizeCanvas();

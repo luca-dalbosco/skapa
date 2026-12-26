@@ -3,9 +3,7 @@ import {
   FileForRelThumbnail,
   to3dmodel,
 } from "@jscadui/3mf-export";
-import type { Manifold } from "manifold-3d";
 
-import * as THREE from "three";
 import { strToU8, Zippable, zipSync } from "fflate";
 
 interface To3MF {
@@ -34,26 +32,11 @@ interface Header {
   modificationDate?: string;
 }
 
-export function exportManifold(manifold: Manifold): Blob {
-  const manifoldMesh = manifold.getMesh();
-
-  const vertices =
-    manifoldMesh.numProp === 3
-      ? manifoldMesh.vertProperties
-      : new Float32Array(manifoldMesh.numVert * 3);
-
-  if (manifoldMesh.numProp > 3) {
-    for (let i = 0; i < manifoldMesh.numVert; ++i) {
-      for (let j = 0; j < 3; ++j)
-        vertices[i * 3 + j] =
-          manifoldMesh.vertProperties[i * manifoldMesh.numProp + j];
-    }
-  }
-
+export function export3MF(vertices: Float32Array, indices: Uint32Array): Blob {
   const objectID = "1"; // ID of the object containing the mesh; starts at 1
 
   const to3mf: To3MF = {
-    meshes: [{ vertices, indices: manifoldMesh.triVerts, id: objectID }],
+    meshes: [{ vertices, indices, id: objectID }],
     components: [],
     items: [{ objectID }],
     precision: 7,
@@ -80,21 +63,4 @@ export function exportManifold(manifold: Manifold): Blob {
   return new Blob([zipFile], {
     type: "application/vnd.ms-package.3dmanufacturing-3dmodel+xml",
   });
-}
-
-export function mesh2geometry(manifold: Manifold): THREE.BufferGeometry {
-  const mesh = manifold.getMesh();
-  const geometry = new THREE.BufferGeometry();
-  const verts: Float32Array = new Float32Array(3 * mesh.triVerts.length);
-
-  // List the indices, and for each copy the original vertex.
-  // This allows use to use computeVertexNormals in three.js.
-  mesh.triVerts.forEach((ix, i) => {
-    verts[3 * i + 0] = mesh.vertProperties[3 * ix + 0];
-    verts[3 * i + 1] = mesh.vertProperties[3 * ix + 1];
-    verts[3 * i + 2] = mesh.vertProperties[3 * ix + 2];
-  });
-
-  geometry.setAttribute("position", new THREE.BufferAttribute(verts, 3));
-  return geometry;
 }
