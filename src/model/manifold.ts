@@ -2,10 +2,15 @@ import type { Vec2, Vec3, CrossSection, Manifold } from "manifold-3d";
 import type { ManifoldToplevel } from "manifold-3d";
 import init from "manifold-3d";
 import manifold_wasm from "manifold-3d/manifold.wasm?url";
+import {
+  CLIP_GAP_X,
+  CLIP_GAP_Z,
+  CLIP_HEIGHT,
+  CLIP_PADDING,
+  CLIP_PROFILE,
+} from "./clips";
 
 // NOTE: all values are in mm
-
-export const CLIP_HEIGHT = 12;
 
 // Load manifold 3d
 class ManifoldModule {
@@ -82,18 +87,7 @@ async function roundedRectangle(
 async function clipRCrossSection(): Promise<CrossSection> {
   const { CrossSection } = await ManifoldModule.get();
 
-  const vertices: Vec2[] = [
-    [0.95, 0],
-    [2.45, 0],
-    [2.45, 3.7],
-    [3.05, 4.3],
-    [3.05, 5.9],
-    [2.45, 6.5],
-    [0.95, 6.5],
-    [0.95, 0],
-  ];
-
-  return new CrossSection(vertices).rotate(180);
+  return new CrossSection(CLIP_PROFILE).rotate(180);
 }
 
 // The skadis clips, starting at the origin and pointing in -Z
@@ -144,18 +138,15 @@ export async function box(
   wall: number,
   bottom: number,
 ): Promise<Manifold> {
-  const padding = 5; /* mm */
-  const W = width - 2 * radius - 2 * padding; // Working area
-  const gw = 40; // (horizontal) gap between clip origins
-  const N = Math.floor(W / gw + 1); // How many (pairs of) clips we can fit
+  const W = width - 2 * radius - 2 * CLIP_PADDING; // Working area
+  const N = Math.floor(W / CLIP_GAP_X + 1); // How many (pairs of) clips we can fit
   const M = N - 1;
-  const dx = ((-1 * M) / 2) * gw; // where to place the clips
+  const dx = ((-1 * M) / 2) * CLIP_GAP_X; // where to place the clips
 
   // Same as horizontal, but vertically (slightly simpler because we always start
   // from 0 and we don't need to take the radius into account)
   const H = height - CLIP_HEIGHT; // Total height minus clip height
-  const gh = 40;
-  const NV = Math.floor(H / gh + 1);
+  const NV = Math.floor(H / CLIP_GAP_Z + 1);
 
   let res = await base(height, width, depth, radius, wall, bottom);
 
@@ -164,8 +155,9 @@ export async function box(
       // For all but the first level, chamfer the clips
       const chamfer = j > 0;
       const [clipL, clipR] = await clips(chamfer);
-      res = res.add(clipL.translate(i * gw + dx, -depth / 2, j * gh));
-      res = res.add(clipR.translate(i * gw + dx, -depth / 2, j * gh));
+      const x = i * CLIP_GAP_X + dx;
+      res = res.add(clipL.translate(x, -depth / 2, j * CLIP_GAP_Z));
+      res = res.add(clipR.translate(x, -depth / 2, j * CLIP_GAP_Z));
     }
   }
 

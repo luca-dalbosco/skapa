@@ -4,21 +4,15 @@
 // The kernel must be loaded (setOC) before calling anything here.
 import { draw, drawRoundedRectangle, makeCompound } from "replicad";
 import type { Drawing, Shape3D, Sketch } from "replicad";
+import {
+  CLIP_GAP_X,
+  CLIP_GAP_Z,
+  CLIP_HEIGHT,
+  CLIP_PADDING,
+  CLIP_PROFILE,
+} from "./clips";
 
 // NOTE: all values are in mm, and mirror manifold.ts
-
-const CLIP_HEIGHT = 12;
-
-// Right-hand clip profile, seen from above. The wall is at y = 0.
-const CLIP_PROFILE: [number, number][] = [
-  [0.95, 0],
-  [2.45, 0],
-  [2.45, -3.7],
-  [3.05, -4.3],
-  [3.05, -5.9],
-  [2.45, -6.5],
-  [0.95, -6.5],
-];
 
 // Same facet size as the preview's corners (90° / 11)
 const MESH_OPTIONS = { tolerance: 0.01, angularTolerance: Math.PI / 2 / 11 };
@@ -57,7 +51,7 @@ function base(
 function clip(side: 1 | -1, chamfer: boolean): Shape3D {
   const [first, ...rest] = CLIP_PROFILE.map(([x, y]): [number, number] => [
     side * x,
-    y,
+    -y, // here the clips point towards -y
   ]);
   const pen = draw(first);
   rest.forEach((point) => pen.lineTo(point));
@@ -88,25 +82,21 @@ export function box(
   wall: number,
   bottom: number,
 ): Shape3D {
-  const padding = 5; /* mm */
-  const W = width - 2 * radius - 2 * padding; // Working area
-  const gw = 40; // (horizontal) gap between clip origins
-  const N = Math.floor(W / gw + 1); // How many (pairs of) clips we can fit
+  const W = width - 2 * radius - 2 * CLIP_PADDING; // Working area
+  const N = Math.floor(W / CLIP_GAP_X + 1); // How many (pairs of) clips we can fit
   const M = N - 1;
-  const dx = ((-1 * M) / 2) * gw; // where to place the clips
+  const dx = ((-1 * M) / 2) * CLIP_GAP_X; // where to place the clips
 
   const H = height - CLIP_HEIGHT; // Total height minus clip height
-  const gh = 40;
-  const NV = Math.floor(H / gh + 1);
+  const NV = Math.floor(H / CLIP_GAP_Z + 1);
 
   const clips: Shape3D[] = [];
   for (let i = 0; i < N; i++) {
     for (let j = 0; j < NV; j++) {
       for (const side of [1, -1] as const) {
         // For all but the first level, chamfer the clips
-        clips.push(
-          clip(side, j > 0).translate(i * gw + dx, -depth / 2, j * gh),
-        );
+        const x = i * CLIP_GAP_X + dx;
+        clips.push(clip(side, j > 0).translate(x, -depth / 2, j * CLIP_GAP_Z));
       }
     }
   }

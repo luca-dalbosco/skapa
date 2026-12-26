@@ -3,7 +3,8 @@ import "./style.css";
 import * as THREE from "three";
 import { Renderer } from "./rendering/renderer";
 
-import { CLIP_HEIGHT, box } from "./model/manifold";
+import { box } from "./model/manifold";
+import { CLIP_GAP_Z, CLIP_HEIGHT } from "./model/clips";
 import { ModelLoader } from "./model/load";
 import type { Manifold } from "manifold-3d";
 import { Animate, immediate } from "./animate";
@@ -56,7 +57,9 @@ const MAX_DEPTH = 204; /* somewhat arbitrary */
 const levels = new Dyn(START_LEVELS); /* number of clip levels */
 
 const modelDimensions = {
-  height: levels.map((x) => x * CLIP_HEIGHT + (x - 1) * (40 - CLIP_HEIGHT)),
+  height: levels.map(
+    (x) => x * CLIP_HEIGHT + (x - 1) * (CLIP_GAP_Z - CLIP_HEIGHT),
+  ),
   width: new Dyn(START_WIDTH),
   depth: new Dyn(START_DEPTH),
   radius: new Dyn(START_RADIUS),
