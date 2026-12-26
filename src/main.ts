@@ -32,7 +32,7 @@ const DIMENSIONS = [
 // actual constants
 const START_RADIUS = 6;
 const START_WALL = 2;
-const START_BOTTOM = 3;
+const START_BOTTOM = START_WALL; /* same thickness everywhere */
 
 const START_HEIGHT = 52; /* calculated manually from START_LEVELS */
 const START_LEVELS = 2;
