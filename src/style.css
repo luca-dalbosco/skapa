@@ -125,6 +125,17 @@ canvas {
 header {
   font-family: "Kanit";
   font-size: 2em;
+
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.5em;
+}
+
+header .fork {
+  font-family: system-ui;
+  font-size: 1rem;
+  font-weight: bold;
 }
 
 header h1 {
@@ -489,6 +500,7 @@ footer ul {
   padding: 0;
   list-style-type: none;
   display: flex;
+  flex-wrap: wrap;
   gap: 0.6em;
   align-items: center;
   justify-content: space-around;

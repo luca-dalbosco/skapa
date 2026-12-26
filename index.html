@@ -30,6 +30,7 @@
   <body>
     <header>
       <h1>SKÅPA</h1>
+      <span class="fork">(Luca's fork)</span>
     </header>
     <main>
       <section id="generator">
@@ -63,7 +64,8 @@
             SKÅPA is a browser-based application that generates 3D-printable
             parts. It focuses on accessories for the IKEA SKÅDIS pegboard
             system. Specify width, depth &amp; height then download the
-            generated model. Print without supports and using a
+            generated model. Download STEP to modify the file in your CAD
+            software. Download 3MF to print without supports, using a
             0.2&nbsp;—&nbsp;0.4mm layer height.
           </p>
         </section>
@@ -71,41 +73,50 @@
         <section>
           <h3>Implementation</h3>
           <p>
-            SKÅPA is a client-side web application. Models are generated
-            in-browser using
-            <a
-              target="_blank"
-              rel="noopener noreferrer"
-              href="https://replicad.xyz"
-              >replicad</a
-            >
-            (OpenCascade), with
+            SKÅPA is a client-side web application. Each box is described once
+            and built by two engines:
             <a
               target="_blank"
               rel="noopener noreferrer"
               href="https://github.com/elalish/manifold"
               >manifold</a
             >
-            used for the preview. Rendering is implemented with a custom
+            draws the live preview, and
+            <a
+              target="_blank"
+              rel="noopener noreferrer"
+              href="https://replicad.xyz"
+              >replicad</a
+            >
+            (OpenCascade) builds a true CAD solid for the STEP and 3MF
+            downloads. The CAD engine loads in the background when the page
+            opens. Rendering is implemented with a custom
             <a
               target="_blank"
               rel="noopener noreferrer"
               href="https://threejs.org/"
               >Three.js</a
             >
-            effects pipeline. The interactivity is built using the experimental
+            effects pipeline, and the interactivity is built using the
+            experimental
             <a
               target="_blank"
               rel="noopener noreferrer"
               href="https://github.com/nmattia/twrl"
               >twrl</a
             >
-            framework. The source code is available on GitHub:
+            framework. The original source code is available on GitHub:
             <a
               target="_blank"
               rel="noopener noreferrer"
               href="https://github.com/nmattia/skapa"
               >nmattia/skapa</a
+            >. This fork's source code is available on GitHub:
+            <a
+              target="_blank"
+              rel="noopener noreferrer"
+              href="https://github.com/luca-dalbosco/skapa"
+              >luca-dalbosco/skapa</a
             >.
           </p>
         </section>
@@ -129,6 +140,17 @@
               >SKÅPA's initial development</a
             >.
           </p>
+          <p>
+            SKÅPA (Luca's fork) was created by
+            <a
+              target="_blank"
+              rel="noopener noreferrer"
+              href="https://lucadalbosco.cl/"
+              >Luca Dalbosco</a
+            >, a Chilean design engineer. They work on computational design and
+            robotics. They thought this project was cool and wanted to
+            contribute.
+          </p>
         </section>
       </section>
     </main>
@@ -143,17 +165,29 @@
             data-icon="octicon"
             data-show-count="true"
             aria-label="Star nmattia/skapa on GitHub"
-            >GitHub</a
+            >Original</a
           >
         </li>
         <li>
           <!-- from https://buttons.github.io -->
           <a
             class="github-button"
-            href="https://github.com/nmattia/skapa/issues"
+            href="https://github.com/luca-dalbosco/skapa"
+            data-color-scheme="no-preference: dark; light: dark; dark: dark;"
+            data-icon="octicon"
+            data-show-count="true"
+            aria-label="Star luca-dalbosco/skapa on GitHub"
+            >This fork</a
+          >
+        </li>
+        <li>
+          <!-- from https://buttons.github.io -->
+          <a
+            class="github-button"
+            href="https://github.com/luca-dalbosco/skapa/issues"
             data-color-scheme="no-preference: dark; light: dark; dark: dark;"
             data-icon="octicon-issue-opened"
-            aria-label="Issue nmattia/skapa on GitHub"
+            aria-label="Issue luca-dalbosco/skapa on GitHub"
             >Report Issue</a
           >
         </li>
