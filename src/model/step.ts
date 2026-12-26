@@ -1,76 +1,83 @@
-// The exact (CAD) version of the box in manifold.ts, built with OpenCascade
-// through replicad. The downloads are made from this solid.
+// The exact (CAD) version of the box: recipe.ts built with OpenCascade through
+// replicad. The downloads are made from this solid.
 //
 // The kernel must be loaded (setOC) before calling anything here.
-import { draw, drawRoundedRectangle, makeCompound } from "replicad";
-import type { Drawing, Shape3D, Sketch } from "replicad";
 import {
-  CLIP_GAP_X,
-  CLIP_GAP_Z,
-  CLIP_HEIGHT,
-  CLIP_PADDING,
-  CLIP_PROFILE,
-} from "./clips";
+  asDir,
+  asPnt,
+  cast,
+  draw,
+  drawRoundedRectangle,
+  getOC,
+  makeCompound,
+} from "replicad";
+import type { Drawing, Shape3D, Sketch } from "replicad";
+import * as recipe from "./recipe";
 
-// NOTE: all values are in mm, and mirror manifold.ts
+// NOTE: all values are in mm
 
 // Same facet size as the preview's corners (90° / 11)
 const MESH_OPTIONS = { tolerance: 0.01, angularTolerance: Math.PI / 2 / 11 };
 
-const extrude = (drawing: Drawing, z: number, height: number) =>
-  (drawing.sketchOnPlane("XY", z) as Sketch).extrude(height) as Shape3D;
+const extrude = (drawing: Drawing, height: number) =>
+  (drawing.sketchOnPlane("XY") as Sketch).extrude(height) as Shape3D;
 
-// The box (without clips) with origin in the middle of the bottom face
-function base(
-  height: number,
-  width: number,
-  depth: number,
-  radius: number,
-  wall: number,
-  bottom: number,
+// OpenCascade keeps a shape in memory until delete() is called
+function cut(shape: Shape3D, tool: Shape3D): Shape3D {
+  const res = shape.cut(tool);
+  shape.delete();
+  tool.delete();
+  return res;
+}
+
+// Cuts away everything behind a plane: the "half space" opposite the normal
+function trimByPlane(
+  shape: Shape3D,
+  normal: [number, number, number],
+  offset: number,
 ): Shape3D {
-  const outer = extrude(drawRoundedRectangle(width, depth, radius), 0, height);
-  const inner = extrude(
-    drawRoundedRectangle(
-      width - 2 * wall,
-      depth - 2 * wall,
-      Math.max(0, radius - wall),
-    ),
-    bottom,
-    height - bottom,
+  const length = Math.hypot(...normal);
+  const [x, y, z] = normal.map((v) => v / length);
+  // The point of the plane closest to the origin, and one 1 mm behind it
+  const origin = asPnt([offset * x, offset * y, offset * z]);
+  const behind = asPnt([(offset - 1) * x, (offset - 1) * y, (offset - 1) * z]);
+  const direction = asDir([x, y, z]);
+
+  const oc = getOC();
+  const plane = new oc.gp_Pln(origin, direction);
+  const maker = new oc.BRepBuilderAPI_MakeFace(plane);
+  const face = maker.Face();
+  const halfSpace = new oc.BRepPrimAPI_MakeHalfSpace(face, behind);
+  const solid = halfSpace.Solid();
+  const tool = cast(solid) as Shape3D; // a copy, so the original can go too
+  [origin, behind, direction, plane, maker, face, halfSpace, solid].forEach(
+    (o) => o.delete(),
   );
-  const res = outer.cut(inner);
-  outer.delete();
-  inner.delete();
-  return res;
+
+  return cut(shape, tool);
 }
 
-// One clip. side: 1 = right, -1 = left (mirrored).
-// If chamfer is true, the bottom of the clip has a 45 deg chamfer
-// (to print without supports)
-function clip(side: 1 | -1, chamfer: boolean): Shape3D {
-  const [first, ...rest] = CLIP_PROFILE.map(([x, y]): [number, number] => [
-    side * x,
-    -y, // here the clips point towards -y
-  ]);
-  const pen = draw(first);
-  rest.forEach((point) => pen.lineTo(point));
-  const solid = extrude(pen.close(), 0, CLIP_HEIGHT);
-
-  if (!chamfer) return solid;
-
-  const wedge = (
-    draw([0, 0])
-      .lineTo([-10, 0])
-      .lineTo([-10, 10])
-      .close()
-      .sketchOnPlane("YZ", -5) as Sketch
-  ).extrude(10) as Shape3D;
-  const res = solid.cut(wedge);
-  solid.delete();
-  wedge.delete();
-  return res;
-}
+// The recipe's operations, done by replicad
+const engine: recipe.Engine<Shape3D> = {
+  roundedBlock: (width, depth, height, radius) =>
+    extrude(drawRoundedRectangle(width, depth, radius), height),
+  prism: ([first, ...rest], height) => {
+    const pen = draw(first);
+    rest.forEach((point) => pen.lineTo(point));
+    return extrude(pen.close(), height);
+  },
+  move: (shape, offset) => shape.translate(offset),
+  trimByPlane,
+  cut,
+  join: (body, parts) => {
+    // Fusing all parts in one go is much faster than one by one
+    const compound = makeCompound(parts) as Shape3D;
+    const res = body.fuse(compound);
+    body.delete();
+    compound.delete();
+    return res;
+  },
+};
 
 // The box (with clips), with origin where clips meet the box.
 // The caller must delete() the result.
@@ -82,32 +89,7 @@ export function box(
   wall: number,
   bottom: number,
 ): Shape3D {
-  const W = width - 2 * radius - 2 * CLIP_PADDING; // Working area
-  const N = Math.floor(W / CLIP_GAP_X + 1); // How many (pairs of) clips we can fit
-  const M = N - 1;
-  const dx = ((-1 * M) / 2) * CLIP_GAP_X; // where to place the clips
-
-  const H = height - CLIP_HEIGHT; // Total height minus clip height
-  const NV = Math.floor(H / CLIP_GAP_Z + 1);
-
-  const clips: Shape3D[] = [];
-  for (let i = 0; i < N; i++) {
-    for (let j = 0; j < NV; j++) {
-      for (const side of [1, -1] as const) {
-        // For all but the first level, chamfer the clips
-        const x = i * CLIP_GAP_X + dx;
-        clips.push(clip(side, j > 0).translate(x, -depth / 2, j * CLIP_GAP_Z));
-      }
-    }
-  }
-
-  // Fusing all clips in one go is much faster than one by one
-  const body = base(height, width, depth, radius, wall, bottom);
-  const compound = makeCompound(clips) as Shape3D;
-  const res = body.fuse(compound);
-  body.delete();
-  compound.delete();
-  return res;
+  return recipe.box(engine, height, width, depth, radius, wall, bottom);
 }
 
 // Triangles of the solid, with the vertices shared between faces merged so
