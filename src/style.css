@@ -408,12 +408,19 @@ footer {
 }
 
 /* Download */
-#download {
+#downloads {
+  margin-top: 2em;
+  display: grid;
+  /* side by side, or stacked when the screen is too narrow */
+  grid-template-columns: repeat(auto-fit, minmax(10em, 1fr));
+  gap: 0.5em;
+}
+
+.download {
   --fore: white;
   --back: black;
   --outline: transparent;
 
-  margin-top: 2em;
   display: block;
   text-align: center;
   padding: 1em;
@@ -425,15 +432,19 @@ footer {
   outline: 2px solid var(--outline);
 }
 
-#download:hover {
+.download:hover:not([aria-disabled="true"]) {
   --fore: black;
   --back: white;
   --outline: black;
 }
 
-#download,
-#download:visited {
+.download,
+.download:visited {
   text-decoration: none;
+}
+
+.download[aria-disabled="true"] {
+  opacity: 0.4;
 }
 
 /* Footer */

@@ -1,31 +1,52 @@
-import { exportManifold } from "./export";
-import type { Manifold } from "manifold-3d";
+import type { Dimensions, Request, Response } from "./step.worker";
 
-type Result = { blob: Blob; filename: string };
+type Result = {
+  stepBlob: Blob;
+  tmfBlob: Blob;
+  positions: Float32Array;
+  filename: string /* without extension */;
+};
 
-// A 3MF loader, that loads the Manifold and makes it available as a 3MF Blob when ready
-export class TMFLoader {
-  // The exported manifold, when ready
-  private loading?: { tmf?: Result };
+// A model loader, that builds the exact model in a worker and makes the files
+// and triangles available when ready
+export class ModelLoader {
+  private worker = new Worker(new URL("./step.worker.ts", import.meta.url), {
+    type: "module",
+  });
 
-  load(manifoldP: Promise<Manifold>, filename: string) {
-    this.loading = {}; // Initialize empty
+  // The latest request, and its result when ready
+  private id = 0;
+  private filename = "";
+  private result?: Result;
 
-    // Pass the _current_ "loading" to the promise closure, so that
-    // this.loading may be overriden if load() is called again. This
-    // ensures we can never take() an outdated model.
-    const loading = this.loading;
-    manifoldP.then((manifold) => {
-      loading.tmf = { blob: exportManifold(manifold), filename };
-    });
+  constructor() {
+    this.worker.onmessage = ({ data }: MessageEvent<Response>) => {
+      // Ignore answers to older requests: this ensures we can never take()
+      // an outdated model
+      if (data.id !== this.id) return;
+
+      if ("error" in data) {
+        console.error("Could not build the model:", data.error);
+        return;
+      }
+
+      const { stepBlob, tmfBlob, positions } = data;
+      this.result = { stepBlob, tmfBlob, positions, filename: this.filename };
+    };
+    this.worker.onerror = (e) => console.error("CAD worker failed:", e.message);
+  }
+
+  load(dimensions: Dimensions, filename: string) {
+    this.result = undefined;
+    this.filename = filename;
+    const request: Request = { id: ++this.id, dimensions };
+    this.worker.postMessage(request);
   }
 
   take(): undefined | Result {
-    const tmf = this.loading?.tmf;
-    if (tmf !== undefined) {
-      // Ensure the model is taken only once
-      this.loading = undefined;
-    }
-    return tmf;
+    const result = this.result;
+    // Ensure the model is taken only once
+    this.result = undefined;
+    return result;
   }
 }

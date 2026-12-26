@@ -1,11 +1,12 @@
-import type { Vec2, Vec3, CrossSection, Manifold } from "manifold-3d";
+import type { Vec2, CrossSection, Manifold } from "manifold-3d";
 import type { ManifoldToplevel } from "manifold-3d";
 import init from "manifold-3d";
 import manifold_wasm from "manifold-3d/manifold.wasm?url";
+import * as recipe from "./recipe";
+
+// The preview: the box from recipe.ts, built as a mesh with Manifold
 
 // NOTE: all values are in mm
-
-export const CLIP_HEIGHT = 12;
 
 // Load manifold 3d
 class ManifoldModule {
@@ -48,11 +49,11 @@ function generateArc({
 }
 
 // Rounded rect centered at (0,0)
-async function roundedRectangle(
+function roundedRectangle(
+  { CrossSection }: ManifoldToplevel,
   size: Vec2,
   cornerRadius: number,
-): Promise<CrossSection> {
-  const { CrossSection } = await ManifoldModule.get();
+): CrossSection {
   const w = size[0];
   const h = size[1];
   const basicArc = generateArc({
@@ -79,60 +80,19 @@ async function roundedRectangle(
   return new CrossSection(vertices);
 }
 
-async function clipRCrossSection(): Promise<CrossSection> {
-  const { CrossSection } = await ManifoldModule.get();
-
-  const vertices: Vec2[] = [
-    [0.95, 0],
-    [2.45, 0],
-    [2.45, 3.7],
-    [3.05, 4.3],
-    [3.05, 5.9],
-    [2.45, 6.5],
-    [0.95, 6.5],
-    [0.95, 0],
-  ];
-
-  return new CrossSection(vertices).rotate(180);
-}
-
-// The skadis clips, starting at the origin and pointing in -Z
-// If chamfer is true, the bottom of the clip has a 45 deg chamfer
-// (to print without supports)
-export async function clips(
-  chamfer: boolean = false,
-): Promise<[Manifold, Manifold]> {
-  const clipR = (await clipRCrossSection()).extrude(CLIP_HEIGHT);
-  const clipL = (await clipRCrossSection()).mirror([1, 0]).extrude(CLIP_HEIGHT);
-
-  if (!chamfer) {
-    return [clipR, clipL];
-  }
-
-  const n: Vec3 = [0, 1, 1]; /* a 45deg normal defining the trim plane */
-  return [clipR.trimByPlane(n, 0), clipL.trimByPlane(n, 0)];
-}
-
-// The box (without clips) with origin in the middle of the bottom face
-export async function base(
-  height: number,
-  width: number,
-  depth: number,
-  radius: number,
-  wall: number,
-  bottom: number,
-): Promise<Manifold> {
-  const innerRadius = Math.max(0, radius - wall);
-  const outer = (await roundedRectangle([width, depth], radius)).extrude(
-    height,
-  );
-  const innerNeg = (
-    await roundedRectangle([width - 2 * wall, depth - 2 * wall], innerRadius)
-  )
-    .extrude(height - bottom)
-    .translate([0, 0, bottom]);
-
-  return outer.subtract(innerNeg);
+// The recipe's operations, done by Manifold
+function engine(wasm: ManifoldToplevel): recipe.Engine<Manifold> {
+  return {
+    roundedBlock: (width, depth, height, radius) =>
+      roundedRectangle(wasm, [width, depth], radius).extrude(height),
+    // "NonZero" also accepts outlines that go clockwise
+    prism: (points, height) =>
+      new wasm.CrossSection(points, "NonZero").extrude(height),
+    move: (shape, offset) => shape.translate(offset),
+    trimByPlane: (shape, normal, offset) => shape.trimByPlane(normal, offset),
+    cut: (shape, tool) => shape.subtract(tool),
+    join: (body, parts) => parts.reduce((res, part) => res.add(part), body),
+  };
 }
 
 // The box (with clips), with origin where clips meet the box
@@ -144,30 +104,6 @@ export async function box(
   wall: number,
   bottom: number,
 ): Promise<Manifold> {
-  const padding = 5; /* mm */
-  const W = width - 2 * radius - 2 * padding; // Working area
-  const gw = 40; // (horizontal) gap between clip origins
-  const N = Math.floor(W / gw + 1); // How many (pairs of) clips we can fit
-  const M = N - 1;
-  const dx = ((-1 * M) / 2) * gw; // where to place the clips
-
-  // Same as horizontal, but vertically (slightly simpler because we always start
-  // from 0 and we don't need to take the radius into account)
-  const H = height - CLIP_HEIGHT; // Total height minus clip height
-  const gh = 40;
-  const NV = Math.floor(H / gh + 1);
-
-  let res = await base(height, width, depth, radius, wall, bottom);
-
-  for (let i = 0; i < N; i++) {
-    for (let j = 0; j < NV; j++) {
-      // For all but the first level, chamfer the clips
-      const chamfer = j > 0;
-      const [clipL, clipR] = await clips(chamfer);
-      res = res.add(clipL.translate(i * gw + dx, -depth / 2, j * gh));
-      res = res.add(clipR.translate(i * gw + dx, -depth / 2, j * gh));
-    }
-  }
-
-  return res;
+  const wasm = await ManifoldModule.get();
+  return recipe.box(engine(wasm), height, width, depth, radius, wall, bottom);
 }
