@@ -50,4 +50,21 @@ npm run build # for production build
 
 ## Roadmap
 
-This Roadmap is related to Luca's fork, and is not related to the Roadmap that Nicolas has for the original SKÅPA.
+This Roadmap is related to Luca's fork, and is not related to the Roadmap that Nicolas has for the original SKÅPA. It's a list of ideas, not a promise.
+
+### Languages
+
+* Translate the page into more languages
+* Add a language picker that keeps the first view simple
+
+### Advanced version
+
+The first view stays as simple as it is today. These options would sit one step deeper:
+
+* Wall and bottom thickness
+* Corner radius
+* Bigger boxes
+* Clip depth, for boards of a different thickness
+* Free height in mm, not only in levels
+* Front opening
+* Other ways to mount the box (hooks, T-nuts, rotated boards)
