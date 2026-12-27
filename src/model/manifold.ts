@@ -80,11 +80,38 @@ function roundedRectangle(
   return new CrossSection(vertices);
 }
 
+// A rounded block with a chamfered bottom edge. The shape is convex, so it is
+// the hull of its outlines: the smaller one on the bed, the full one above
+function chamferedBlock(
+  wasm: ManifoldToplevel,
+  [width, depth, height]: [number, number, number],
+  radius: number,
+  chamfer: number,
+): Manifold {
+  const outline = (inset: number, z: number) =>
+    roundedRectangle(
+      wasm,
+      [width - 2 * inset, depth - 2 * inset],
+      radius - inset,
+    )
+      .toPolygons()
+      .flat()
+      .map(([x, y]): [number, number, number] => [x, y, z]);
+
+  return wasm.Manifold.hull([
+    ...outline(chamfer, 0),
+    ...outline(0, chamfer),
+    ...outline(0, height),
+  ]);
+}
+
 // The recipe's operations, done by Manifold
 function engine(wasm: ManifoldToplevel): recipe.Engine<Manifold> {
   return {
-    roundedBlock: (width, depth, height, radius) =>
-      roundedRectangle(wasm, [width, depth], radius).extrude(height),
+    roundedBlock: (width, depth, height, radius, chamfer) =>
+      chamfer > 0
+        ? chamferedBlock(wasm, [width, depth, height], radius, chamfer)
+        : roundedRectangle(wasm, [width, depth], radius).extrude(height),
     // "NonZero" also accepts outlines that go clockwise
     prism: (points, height) =>
       new wasm.CrossSection(points, "NonZero").extrude(height),
@@ -103,7 +130,17 @@ export async function box(
   radius: number,
   wall: number,
   bottom: number,
+  chamfer: number,
 ): Promise<Manifold> {
   const wasm = await ManifoldModule.get();
-  return recipe.box(engine(wasm), height, width, depth, radius, wall, bottom);
+  return recipe.box(
+    engine(wasm),
+    height,
+    width,
+    depth,
+    radius,
+    wall,
+    bottom,
+    chamfer,
+  );
 }

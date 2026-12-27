@@ -47,6 +47,27 @@ export const rangeControl = (
   return { wrapper, range, input };
 };
 
+export const checkbox = (
+  id: string,
+  opts: { label: string },
+): {
+  wrapper: HTMLElement;
+  input: HTMLInputElement;
+} => {
+  const input = (
+    <input type="checkbox" id={id} name={id} />
+  ) as HTMLInputElement;
+
+  const wrapper = (
+    <div className="checkbox-wrapper">
+      {input}
+      <label htmlFor={id}>{opts.label}</label>
+    </div>
+  );
+
+  return { wrapper, input };
+};
+
 export const stepper = (
   id: string,
   opts: { min: string; max: string; label: string },
